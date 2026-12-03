@@ -1128,8 +1128,14 @@ export default class PDFGenerator {
     // Add annotations, if present
     if (annotations && annotations.length > 0) {
       log.debug('Creating annotations for page');
-      pageDict.Annots = annotations
-        .flatMap((anno) => exportPdfAnnotation(anno, unitScale, canvasHeight))
+      pageDict.Annots = (
+        await Promise.all(
+          annotations.map((anno) =>
+            exportPdfAnnotation(anno, unitScale, canvasHeight)
+          )
+        )
+      )
+        .flat()
         .map((pdfAnno) => makeRef(this._addObject(pdfAnno)));
     }
 

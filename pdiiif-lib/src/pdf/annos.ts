@@ -9,6 +9,7 @@ import {
 import { PointSelector } from '@iiif/presentation-3';
 import Color from 'color';
 import { SAXParser, SaxEventType, Text } from 'sax-wasm';
+import { saxParserWasm } from '../util.js';
 import { textEncoder } from './util.js';
 
 const ALLOWED_CSS_RULES = [
@@ -40,13 +41,18 @@ function sanitizeCssForPdf(styleAttrib: string): string {
   return out.join('; ');
 }
 
-function htmlToPlainText(html: string): string {
+async function htmlToPlainText(html: string): Promise<string> {
+  if (!saxParserWasm) {
+    throw new Error('SAX parser WebAssembly has not been initialized');
+  }
   const parser = new SAXParser(SaxEventType.Text);
+  await parser.prepareWasm(saxParserWasm);
   const txt: string[] = [];
   parser.eventHandler = (ev, data) => {
     txt.push((data as Text).value);
   }
   parser.write(textEncoder.encode(html));
+  parser.end();
   return txt.join('').trim();
 }
 
@@ -58,15 +64,15 @@ function toPdfRect(
   if (!selector.spatial) {
     return null;
   }
-  const lly = pageHeight - selector.spatial.y;
-  const ury = lly - selector.spatial.height;
+  const lowerY = pageHeight - selector.spatial.y - selector.spatial.height;
+  const upperY = pageHeight - selector.spatial.y;
   return {
     Subtype: '/Square',
     Rect: [
       selector.spatial.x * unitScale,
-      lly * unitScale,
+      lowerY * unitScale,
       (selector.spatial.x + selector.spatial.width) * unitScale,
-      ury * unitScale,
+      upperY * unitScale,
     ],
   };
 }
@@ -223,15 +229,15 @@ function selectorToPdf(
   }
 }
 
-export function exportPdfAnnotation(
+export async function exportPdfAnnotation(
   anno: Annotation,
   unitScale: number,
   pageHeight: number
-): Array<PdfDictionary> {
+): Promise<Array<PdfDictionary>> {
   const annoDict: PdfDictionary = {
     Type: '/Annot',
     NM: `(${anno.id})`,
-    Contents: `(${htmlToPlainText(anno.markup)})`,
+    Contents: `(${await htmlToPlainText(anno.markup)})`,
     F: 4,
     C: [1, 0, 0], // Red title bar
     CA: 1, // Constant opacity of 1

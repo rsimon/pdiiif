@@ -269,7 +269,9 @@ function creatorToString(creator: Creator): string {
 /** Parse a IIIF annotation into a format that is more
  *  suitable for rendering to a PDF. */
 export function parseAnnotation(
-  anno: AnnotationNormalized,
+  anno: Omit<AnnotationNormalized, 'target'> & {
+    target: string | W3CAnnotationTarget | Array<Reference<'ContentResource'>>;
+  },
   langPrefs: readonly string[]
 ): Annotation | undefined {
   if (!anno.target) {
@@ -290,7 +292,11 @@ export function parseAnnotation(
   if (typeof anno.target === 'string') {
     return;
   }
-  const targets = vault.get<Exclude<W3CAnnotationTarget, string>>(anno.target.map(t => t.id));
+  const targets = Array.isArray(anno.target)
+    ? vault.get<Exclude<W3CAnnotationTarget, string>>(
+        anno.target.map((t) => t.id)
+      )
+    : anno.target;
   const target = expandTarget(targets);
   const markup = buildAnnotationMarkup(annoBody);
   if (!markup) {
