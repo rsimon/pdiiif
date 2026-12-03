@@ -337,7 +337,14 @@ function buildAnnotationMarkup(
     if (!parts[purpose]) {
       parts[purpose] = [];
     }
-    parts[purpose].push(body.value);
+    const value =
+      body.format === 'text/plain'
+        ? body.value
+            .replace(/&/g, '&amp;')
+            .replace(/</g, '&lt;')
+            .replace(/>/g, '&gt;')
+        : body.value;
+    parts[purpose].push(value);
   }
   if (Object.keys(parts).length === 0) {
     return undefined;

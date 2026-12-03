@@ -60,6 +60,7 @@ import {
   OptimizationParams,
   optimizeImage,
 } from './optimization.js';
+import { AnnotationFont } from './pdf/annos.js';
 
 /** Progress information for rendering a progress bar or similar UI elements. */
 export interface ProgressStatus {
@@ -161,6 +162,10 @@ export interface ConvertOptions {
    *  ZIP file that contains the manifest, all of the images and, if present,
    *  the OCR files referenced in the manifest. */
   polyglotZipPdf?: boolean;
+  /** Render IIIF annotations as visible text instead of interactive PDF annotations. */
+  annotationsAsText?: boolean;
+  /** Standard PDF font family for visible annotation text. Defaults to Helvetica. */
+  annotationFont?: AnnotationFont;
   /** Base directory in the polyglot ZIP archive. If not set, all resource
    * directories will be to-level in the archive. */
   polyglotZipBaseDir?: string;
@@ -755,6 +760,8 @@ export async function convertManifest(
     coverPageEndpoint,
     polyglotZipPdf,
     polyglotZipBaseDir,
+    annotationsAsText,
+    annotationFont,
     optimization,
     saxWasmLoader = async () =>
       fetch(
@@ -915,6 +922,8 @@ export async function convertManifest(
     manifestJson,
     zipPolyglot: polyglotZipPdf,
     zipBaseDir: polyglotZipBaseDir,
+    annotationsAsText,
+    annotationFont,
   });
   log.debug(`Initialising PDF generator.`);
   await pdfGen.setup();

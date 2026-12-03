@@ -41,7 +41,12 @@ import {
   CentralDirectoryFileSpec,
 } from './pkzip.js';
 import { crc32 } from '../util.js';
-import { exportPdfAnnotation } from './annos.js';
+import {
+  AnnotationFont,
+  annotationFontFaces,
+  exportPdfAnnotation,
+  exportPdfText,
+} from './annos.js';
 import { OptimizationParams } from '../optimization.js';
 
 const PRODUCER = `pdiiif v${pdiiifVersion}`;
@@ -110,6 +115,10 @@ export type GeneratorParams = {
   outline: TocItem[];
   // Whether the PDF should include a hidden text layer
   hasText?: boolean;
+  // Render IIIF annotations as visible text instead of PDF annotations
+  annotationsAsText?: boolean;
+  // Standard PDF font family used when rendering visible annotation text
+  annotationFont?: AnnotationFont;
   // Reading direction of the PDF
   readingDirection?: 'right-to-left' | 'left-to-right';
   // Information about the canvas (or canvas region) that should be displayed initially
@@ -185,6 +194,8 @@ export default class PDFGenerator {
   private _zipCatalog?: Array<CentralDirectoryFileSpec>;
   private _zipBaseDir?: string;
   private _readingDirection: 'right-to-left' | 'left-to-right';
+  private _annotationsAsText: boolean;
+  private _annotationFont: AnnotationFont;
   // FIXME: Overlap with _objRefs, should be unified
   private _deferredReferences = new Map<string, PdfRef>();
 
@@ -199,6 +210,8 @@ export default class PDFGenerator {
     outline = [],
     readingDirection = 'left-to-right',
     hasText = false,
+    annotationsAsText = false,
+    annotationFont = 'Helvetica',
     initialCanvas,
     manifestJson,
     zipPolyglot = false,
@@ -209,6 +222,8 @@ export default class PDFGenerator {
     this._pageLabels = pageLabels;
     this._outline = outline;
     this._hasText = hasText;
+    this._annotationsAsText = annotationsAsText;
+    this._annotationFont = annotationFont;
     this._readingDirection = readingDirection;
     this._langPref = langPref;
     this._initialCanvas = initialCanvas;
@@ -287,6 +302,21 @@ export default class PDFGenerator {
 
     if (this._hasText) {
       await this._setupHiddenTextFont();
+    }
+    if (this._annotationsAsText) {
+      for (const { resourceName, baseFont } of annotationFontFaces(
+        this._annotationFont
+      )) {
+        this._addObject(
+          {
+            Type: '/Font',
+            Subtype: '/Type1',
+            BaseFont: `/${baseFont}`,
+            Encoding: '/WinAnsiEncoding',
+          },
+          resourceName
+        );
+      }
     }
   }
 
@@ -924,10 +954,17 @@ export default class PDFGenerator {
       this._nextStructParentId++;
     }
 
+    const pageFonts: PdfDictionary = {};
     if (ocrText && this._objRefs.Type0Font) {
-      (pageDict.Resources as PdfDictionary).Font = {
-        'f-0-0': this._objRefs.Type0Font,
-      };
+      pageFonts['f-0-0'] = this._objRefs.Type0Font;
+    }
+    if (this._annotationsAsText) {
+      for (const { resourceName } of annotationFontFaces(this._annotationFont)) {
+        pageFonts[resourceName] = this._objRefs[resourceName];
+      }
+    }
+    if (Object.keys(pageFonts).length > 0) {
+      (pageDict.Resources as PdfDictionary).Font = pageFonts;
     }
     const page = this._addObject(pageDict);
 
@@ -978,6 +1015,20 @@ export default class PDFGenerator {
 
     if (ocrText) {
       contentOps.push(this._renderOcrText(ocrText, unitScale));
+    }
+    if (this._annotationsAsText && annotations?.length) {
+      const annotationOps = await Promise.all(
+        annotations.map((anno) =>
+          exportPdfText(
+            anno,
+            unitScale,
+            canvasHeight,
+            canvasWidth,
+            this._annotationFont
+          )
+        )
+      );
+      contentOps.push(...annotationOps.flat());
     }
 
     log.debug('Trying to compress content stream.');
@@ -1126,7 +1177,7 @@ export default class PDFGenerator {
     }
 
     // Add annotations, if present
-    if (annotations && annotations.length > 0) {
+    if (!this._annotationsAsText && annotations && annotations.length > 0) {
       log.debug('Creating annotations for page');
       pageDict.Annots = (
         await Promise.all(

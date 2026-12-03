@@ -129,8 +129,20 @@ convertManifest(
   /// Base directory in the polyglot ZIP archive. If not set, all resource
   /// directories will be top-level in the archive.
   polyglotZipBaseDir?: string;
+
+  /// Render IIIF annotations as visible, selectable text on the page instead
+  /// of interactive PDF annotations. Defaults to false.
+  annotationsAsText?: boolean;
+
+  /// Standard PDF font family used when annotationsAsText is enabled.
+  /// Supports Helvetica (default), Times-Roman, and Courier.
+  annotationFont?: 'Helvetica' | 'Times-Roman' | 'Courier';
 })
 ```
+
+Visible annotation text preserves basic HTML formatting: bold, italic,
+underline, text color, and paragraph/line breaks. Text is laid out within the
+annotation's spatial target.
 
 **estimatePdfSize**: Estimate how large the PDF will be based on the parameters
 and sampling a few pages. Returns the estimated file size in bytes.

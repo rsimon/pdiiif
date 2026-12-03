@@ -4,8 +4,19 @@ import tmp from 'tmp';
 import fs from 'fs';
 import path from 'path';
 import { makeRef, serialize } from '../pdf/common';
+import { exportPdfText, htmlToAnnotationText } from '../pdf/annos';
 import PDFGenerator from '../pdf/generator';
 import { NodeWriter } from '../io';
+import { Annotation } from '../iiif';
+import { initializeSaxParser } from '../util';
+
+beforeAll(() => {
+  initializeSaxParser(
+    fs.readFileSync(
+      path.resolve(__dirname, '../../node_modules/sax-wasm/lib/sax-wasm.wasm')
+    )
+  );
+});
 
 describe('JavaScript->PDF value serialization', () => {
   it('should convert Unicode strings with braces to UTF16BE', () => {
@@ -39,6 +50,94 @@ describe('JavaScript->PDF value serialization', () => {
 });
 
 describe('PDF generation', () => {
+  it('uses standard-font page text instead of PDF annotations when requested', async () => {
+    const pdfPath = tmp.tmpNameSync({
+      prefix: 'pdiiif-test-',
+      postfix: '.pdf',
+    });
+    const writer = new NodeWriter(fs.createWriteStream(pdfPath));
+    const anno: Annotation = {
+      id: 'test-annotation',
+      markup: '<p>Visible <strong>text</strong></p>',
+      target: {
+        type: 'SpecificResource',
+        source: { id: 'canvas', type: 'Canvas' },
+        selector: {
+          type: 'BoxSelector',
+          spatial: { x: 10, y: 20, width: 200, height: 80 },
+        },
+        selectors: [],
+      },
+    };
+    const pdfgen = new PDFGenerator({
+      writer,
+      metadata: {},
+      langPref: ['en'],
+      canvasInfos: [
+        {
+          canvas: { id: 'canvas', type: 'Canvas' },
+          images: [],
+          numAnnotations: 1,
+        },
+      ],
+      outline: [],
+      annotationsAsText: true,
+      annotationFont: 'Times-Roman',
+    });
+    await pdfgen.setup();
+    await pdfgen.renderPage(
+      'canvas',
+      { width: 300, height: 200 },
+      [],
+      [anno],
+      undefined,
+      300
+    );
+    await pdfgen.end();
+
+    const pdfData = await fs.promises.readFile(pdfPath);
+    const parsed = await PDFDocument.load(pdfData.buffer.slice(0), {
+      throwOnInvalidObject: false,
+    });
+    expect(parsed.getPage(0).node.Annots()).toBeUndefined();
+    fs.unlinkSync(pdfPath);
+  });
+
+  it('renders formatted annotation markup as visible page text', async () => {
+    const markup =
+      '<p>This <em>is</em> a <span style="color: rgb(204, 0, 0);">test</span> <strong>annotation</strong>.</p>';
+    const runs = await htmlToAnnotationText(markup);
+    expect(runs.find((run) => run.text === 'is')).toMatchObject({
+      italic: true,
+    });
+    expect(runs.find((run) => run.text === 'test')).toMatchObject({
+      color: [0.8, 0, 0],
+    });
+    expect(runs.find((run) => run.text === 'annotation')).toMatchObject({
+      bold: true,
+    });
+
+    const anno: Annotation = {
+      id: 'test-annotation',
+      markup: `${markup}<p><u>underlined</u></p>`,
+      target: {
+        type: 'SpecificResource',
+        source: { id: 'canvas', type: 'Canvas' },
+        selector: {
+          type: 'BoxSelector',
+          spatial: { x: 10, y: 20, width: 200, height: 80 },
+        },
+        selectors: [],
+      },
+    };
+    const ops = await exportPdfText(anno, 1, 200, 300, 'Times-Roman');
+    expect(ops.join('\n')).toContain('/annFontTimesRomanItalic 10 Tf');
+    expect(ops.join('\n')).toContain('/annFontTimesRomanBold 10 Tf');
+    expect(ops.join('\n')).toContain('0.8 0 0 rg');
+    expect(ops.join('\n')).toMatch(/RG 0\.5 w .* m .* l S Q/);
+    expect(ops.join('\n')).toContain('<54686973> Tj');
+  });
+
   it('should initialize a PDF with the correct metadata', async () => {
     const pdfPath = tmp.tmpNameSync({
       prefix: 'pdiiif-test-',
