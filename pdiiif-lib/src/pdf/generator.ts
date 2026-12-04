@@ -1378,8 +1378,8 @@ export default class PDFGenerator {
       2 +
       // 1 Optional Content Group per optional image
       images.filter((i) => i.choiceInfo !== undefined).length +
-      // 1 XObject per annotation
-      numAnnotations;
+      // Text-rendered annotations add no separate PDF objects.
+      (this._annotationsAsText ? 0 : numAnnotations);
     if (this._polyglot) {
       // For a polyglot PDF, we need to precede every XObject that we'd like
       // to expose as a file in the ZIP with a separate XObject that contains
