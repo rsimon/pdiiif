@@ -41,12 +41,12 @@ import {
   CentralDirectoryFileSpec,
 } from './pkzip.js';
 import { crc32 } from '../util.js';
+import { exportPdfAnnotation } from './annos.js';
+import type { AnnotationFont } from './annos-text.js';
 import {
-  AnnotationFont,
   annotationFontFaces,
-  exportPdfAnnotation,
   exportPdfText,
-} from './annos.js';
+} from './annos-text.js';
 import { OptimizationParams } from '../optimization.js';
 
 const PRODUCER = `pdiiif v${pdiiifVersion}`;

@@ -4,7 +4,7 @@ import tmp from 'tmp';
 import fs from 'fs';
 import path from 'path';
 import { makeRef, serialize } from '../pdf/common';
-import { exportPdfText, htmlToAnnotationText } from '../pdf/annos';
+import { exportPdfText, htmlToAnnotationText } from '../pdf/annos-text';
 import PDFGenerator from '../pdf/generator';
 import { NodeWriter } from '../io';
 import { Annotation } from '../iiif';
@@ -105,7 +105,7 @@ describe('PDF generation', () => {
 
   it('renders formatted annotation markup as visible page text', async () => {
     const markup =
-      '<p>This <em>is</em> a <span style="color: rgb(204, 0, 0);">test</span> <strong>annotation</strong>.</p>';
+      '<p>This <em>is</em> a <span style="color: rgb(204, 0, 0);">test</span> <strong>annotation</strong>. Café €</p>';
     const runs = await htmlToAnnotationText(markup);
     expect(runs.find((run) => run.text === 'is')).toMatchObject({
       italic: true,
@@ -136,6 +136,8 @@ describe('PDF generation', () => {
     expect(ops.join('\n')).toContain('0.8 0 0 rg');
     expect(ops.join('\n')).toMatch(/RG 0\.5 w .* m .* l S Q/);
     expect(ops.join('\n')).toContain('<54686973> Tj');
+    expect(ops.join('\n')).toContain('<436166e9> Tj');
+    expect(ops.join('\n')).toContain('<80> Tj');
   });
 
   it('should initialize a PDF with the correct metadata', async () => {

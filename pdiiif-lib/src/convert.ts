@@ -60,7 +60,7 @@ import {
   OptimizationParams,
   optimizeImage,
 } from './optimization.js';
-import { AnnotationFont } from './pdf/annos.js';
+import type { AnnotationFont } from './pdf/annos-text.js';
 
 /** Progress information for rendering a progress bar or similar UI elements. */
 export interface ProgressStatus {
